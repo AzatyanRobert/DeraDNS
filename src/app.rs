@@ -161,7 +161,7 @@ impl DeraApp {
             notice: None,
             dark,
             dns: crate::settings::default_comss_dns(),
-            dev: crate::settings::default_devtools(),
+            dev: crate::settings::default_devtools() && crate::envtools::dev_proxy_url().is_some(),
             auto: crate::settings::default_autostart(),
             icon,
             background,
@@ -700,7 +700,12 @@ impl DeraApp {
                 });
             });
         }
-        if toggled_dev {
+        if toggled_dev && !self.dev && crate::envtools::dev_proxy_url().is_none() {
+            let _ = self.tx.send(Notice {
+                text: "Задайте DERADNS_DEV_USER и DERADNS_DEV_SECRET в переменных пользователя Windows.".into(),
+                level: NoticeLevel::Error,
+            });
+        } else if toggled_dev {
             self.dev = !self.dev;
             let on = self.dev;
             crate::settings::set("devToolsProxy", serde_json::Value::Bool(on));

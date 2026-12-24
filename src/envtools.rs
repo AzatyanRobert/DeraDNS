@@ -8,8 +8,6 @@ use url::Url;
 use windows_sys::Win32::System::Registry::HKEY_CURRENT_USER;
 
 const ENV_KEY: &str = "Environment";
-const DEV_USER: &str = env!("DERADNS_DEV_USER");
-const DEV_SECRET: &str = env!("DERADNS_DEV_SECRET");
 const DEV_VARS: [&str; 3] = ["HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY"];
 const BASE_NO_PROXY: [&str; 36] = [
     "localhost",
@@ -82,11 +80,13 @@ fn cursor_settings_path() -> PathBuf {
     cursor_dir().join("User").join("settings.json")
 }
 
-fn dev_proxy_url() -> String {
-    format!(
-        "http://{DEV_USER}:{DEV_SECRET}@{}",
-        crate::nodes::current().dev_proxy
-    )
+pub fn dev_proxy_url() -> Option<String> {
+    let user = get_var("DERADNS_DEV_USER")?;
+    let secret = get_var("DERADNS_DEV_SECRET")?;
+    let mut url = Url::parse(&format!("http://{}", crate::nodes::current().dev_proxy)).ok()?;
+    url.set_username(&user).ok()?;
+    url.set_password(Some(&secret)).ok()?;
+    Some(url.as_str().trim_end_matches('/').to_owned())
 }
 
 pub fn grok_proxy_url() -> String {
@@ -238,9 +238,12 @@ fn strip_no_proxy(current: Option<&str>, before: Option<&str>) -> Option<String>
     (!result.is_empty()).then(|| result.join(","))
 }
 
-fn expected_values(current_no_proxy: Option<&str>) -> HashMap<String, Option<String>> {
+fn expected_values(
+    proxy: String,
+    current_no_proxy: Option<&str>,
+) -> HashMap<String, Option<String>> {
     let mut values = HashMap::new();
-    let proxy = dev_proxy_url();
+
     values.insert("HTTP_PROXY".to_string(), Some(proxy.clone()));
     values.insert("HTTPS_PROXY".to_string(), Some(proxy));
     values.insert(
@@ -250,7 +253,7 @@ fn expected_values(current_no_proxy: Option<&str>) -> HashMap<String, Option<Str
     values
 }
 
-fn apply_dev_vars() -> bool {
+fn apply_dev_vars(proxy: String) -> bool {
     let mut current = HashMap::new();
     for name in DEV_VARS {
         current.insert(name.to_string(), get_var(name));
@@ -281,7 +284,7 @@ fn apply_dev_vars() -> bool {
     }
     remember_added_no_proxy(&current_no_proxy_list());
     let no_proxy = current.get("NO_PROXY").cloned().flatten();
-    let expected = expected_values(no_proxy.as_deref());
+    let expected = expected_values(proxy, no_proxy.as_deref());
     set_vars(&expected);
     if expected.iter().any(|(name, value)| get_var(name) != *value) {
         clear_dev_vars();
@@ -598,13 +601,15 @@ fn restore_cursor() {
 }
 
 fn sync_dev(reason: &str, mode: Option<bool>) {
-    let want = crate::settings::get_bool("devToolsProxy", false)
-        && mode.unwrap_or_else(crate::core::is_on);
+    let proxy = dev_proxy_url().filter(|_| {
+        crate::settings::get_bool("devToolsProxy", false) && mode.unwrap_or_else(crate::core::is_on)
+    });
+    let want = proxy.is_some();
     let applied = crate::settings::get_bool("devToolsProxyApplied", false);
     if want == applied {
-        if want {
+        if let Some(proxy) = proxy {
             let current = get_var("NO_PROXY");
-            let expected = expected_values(current.as_deref());
+            let expected = expected_values(proxy, current.as_deref());
             let changed = get_var("HTTP_PROXY") != expected.get("HTTP_PROXY").cloned().flatten()
                 || get_var("HTTPS_PROXY") != expected.get("HTTPS_PROXY").cloned().flatten()
                 || !has_all_ours(current.as_deref());
@@ -643,8 +648,8 @@ fn sync_dev(reason: &str, mode: Option<bool>) {
         }
         return;
     }
-    let success = if want {
-        apply_dev_vars()
+    let success = if let Some(proxy) = proxy {
+        apply_dev_vars(proxy)
     } else {
         clear_dev_vars()
     };
