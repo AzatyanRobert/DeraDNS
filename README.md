@@ -2,8 +2,6 @@
 
 DeraDNS настраивает прокси и DNS в Windows для доступа к ChatGPT, Codex, Cursor и другим ИИ-сервисам. Приложение направляет запросы к выбранным доменам через внешние серверы. Список доменов определяется правилами сервиса.
 
-**[Скачать DeraDNS 2.1.0 для Windows x64](https://github.com/AzatyanRobert/DeraDNS/releases/download/v2.1.0/DeraDNS-Setup-2.1.0-x64.exe)** · [Контрольная сумма SHA-256](https://github.com/AzatyanRobert/DeraDNS/releases/download/v2.1.0/SHA256SUMS.txt) · [Все версии](https://github.com/AzatyanRobert/DeraDNS/releases)
-
 Установщик не подписан цифровым сертификатом. Перед запуском сравните результат команды `Get-FileHash .\DeraDNS-Setup-2.1.0-x64.exe` со значением из `SHA256SUMS.txt`.
 
 Для установки и запуска нужны права администратора. Для работы требуется подключение к интернету.
