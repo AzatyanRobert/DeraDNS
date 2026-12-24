@@ -245,7 +245,6 @@ impl DeraApp {
     fn draw_titlebar(&mut self, ctx: &egui::Context, ui: &mut egui::Ui, palette: &Palette) {
         let rect = ui.max_rect();
         let painter = ui.painter();
-        painter.rect_filled(rect, CornerRadius::ZERO, palette.bg);
         let icon_rect = Rect::from_min_size(rect.min + Vec2::new(14.0, 12.0), Vec2::splat(16.0));
         if let Some(icon) = &self.icon {
             painter.image(
@@ -812,16 +811,36 @@ impl eframe::App for DeraApp {
             return;
         }
         let palette = self.palette();
+        let rect = ctx.screen_rect();
+        let [dawn, sky, dusk] = if self.dark {
+            [[65, 36, 43], [25, 24, 46], [46, 39, 78]]
+        } else {
+            [[255, 222, 194], [255, 248, 242], [220, 218, 255]]
+        };
+        let mut mesh = egui::Mesh::default();
+        for (pos, [r, g, b]) in [
+            (rect.left_top(), dawn),
+            (rect.right_top(), dusk),
+            (rect.right_bottom(), dawn),
+            (rect.left_bottom(), sky),
+            (rect.center(), sky),
+        ] {
+            mesh.colored_vertex(pos, Color32::from_rgb(r, g, b));
+        }
+        for i in 0..4 {
+            mesh.add_triangle(i, (i + 1) % 4, 4);
+        }
+        ctx.layer_painter(egui::LayerId::background()).add(mesh);
         TopBottomPanel::top("titlebar")
             .exact_height(TITLEBAR_HEIGHT)
             .resizable(false)
             .show_separator_line(false)
-            .frame(Frame::NONE.fill(palette.bg).inner_margin(Margin::same(0)))
+            .frame(Frame::NONE)
             .show(ctx, |ui| {
                 self.draw_titlebar(ctx, ui, &palette);
             });
         egui::CentralPanel::default()
-            .frame(Frame::NONE.fill(palette.bg).inner_margin(Margin::same(0)))
+            .frame(Frame::NONE)
             .show(ctx, |ui| {
                 let output = ScrollArea::vertical()
                     .auto_shrink([false, false])
